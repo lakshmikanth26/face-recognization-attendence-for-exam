@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance List - Face Recognition System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1><i class="fas fa-list-check"></i> Attendance List</h1>
+            <p class="subtitle">Student Attendance Report</p>
+        </header>
+
+        <div class="navigation">
+            <a href="{{ url_for('index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Home
+            </a>
+            <button onclick="window.print()" class="btn btn-primary">
+                <i class="fas fa-print"></i> Print Report
+            </button>
+            <button onclick="exportToCSV()" class="btn btn-success">
+                <i class="fas fa-download"></i> Export CSV
+            </button>
+        </div>
+
+        <div class="attendance-summary">
+            <div class="summary-card">
+                <h3>Attendance Summary</h3>
+                <div class="summary-stats">
+                    <div class="summary-item">
+                        <span class="label">Total Students:</span>
+                        <span class="value" id="total-count">{{ students|length }}</span>
+                    </div>
+                    <div class="summary-item">
+                        <span class="label">Present:</span>
+                        <span class="value present" id="present-count">
+                            {{ students|selectattr('2', 'equalto', 'Present')|list|length }}
+                        </span>
+                    </div>
+                    <div class="summary-item">
+                        <span class="label">Absent:</span>
+                        <span class="value absent" id="absent-count">
+                            {{ students|selectattr('2', 'equalto', 'Absent')|list|length }}
+                        </span>
+                    </div>
+                    <div class="summary-item">
+                        <span class="label">Not Attended:</span>
+                        <span class="value not-attended" id="not-attended-count">
+                            {{ students|selectattr('2', 'equalto', 'Not Attended')|list|length }}
+                        </span>
+                    </div>
+                    <div class="summary-item">
+                        <span class="label">Attendance Rate:</span>
+                        <span class="value" id="attendance-rate">
+                            {% set present = students|selectattr('2', 'equalto', 'Present')|list|length %}
+                            {% set total = students|length %}
+                            {% if total > 0 %}
+                                {{ "%.1f"|format((present / total * 100)) }}%
+                            {% else %}
+                                0.0%
+                            {% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <table class="attendance-table" id="attendance-table">
+                <thead>
+                    <tr>
+                        <th><i class="fas fa-hashtag"></i> S.No</th>
+                        <th><i class="fas fa-id-card"></i> Register Number</th>
+                        <th><i class="fas fa-user"></i> Name</th>
+                        <th><i class="fas fa-check-circle"></i> Status</th>
+                        <th><i class="fas fa-camera"></i> Captured Image</th>
+                        <th><i class="fas fa-clock"></i> Timestamp</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for student in students %}
+                    <tr class="{% if student[2] == 'Present' %}present-row{% elif student[2] == 'Absent' %}absent-row{% else %}not-attended-row{% endif %}">
+                        <td>{{ loop.index }}</td>
+                        <td class="register-number">{{ student[0] }}</td>
+                        <td class="student-name">{{ student[1] }}</td>
+                        <td class="status">
+                            <span class="status-badge {% if student[2] == 'Present' %}present{% elif student[2] == 'Absent' %}absent{% else %}not-attended{% endif %}">
+                                {% if student[2] == 'Present' %}
+                                    <i class="fas fa-check"></i> Present
+                                {% elif student[2] == 'Absent' %}
+                                    <i class="fas fa-times"></i> Absent
+                                {% else %}
+                                    <i class="fas fa-clock"></i> Not Attended
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td class="captured-image">
+                            {% if student[4] %}
+                                <div class="image-container" data-image-src="{{ url_for('serve_image', filename=student[4]) }}" data-student-name="{{ student[1] }}">
+                                    <img src="{{ url_for('serve_image', filename=student[4]) }}" 
+                                         alt="Captured face of {{ student[1] }}" 
+                                         class="face-thumbnail">
+                                    <div class="image-overlay">
+                                        <i class="fas fa-search-plus"></i>
+                                    </div>
+                                </div>
+                            {% else %}
+                                <span class="no-image">
+                                    <i class="fas fa-image-slash"></i> No Image
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="timestamp">
+                            {% if student[3] %}
+                                {{ student[3] }}
+                            {% else %}
+                                <span class="no-timestamp">-</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if students|length == 0 %}
+        <div class="empty-state">
+            <div class="empty-icon">
+                <i class="fas fa-users-slash"></i>
+            </div>
+            <h3>No Students Found</h3>
+            <p>No student data available. Please check your labels.txt file.</p>
+        </div>
+        {% endif %}
+
+        <div class="actions-footer">
+            <button onclick="refreshData()" class="btn btn-primary">
+                <i class="fas fa-refresh"></i> Refresh Data
+            </button>
+            <a href="{{ url_for('index') }}" class="btn btn-secondary">
+                <i class="fas fa-home"></i> Return Home
+            </a>
+        </div>
+
+        <!-- Image Modal -->
+        <div id="image-modal" class="image-modal" style="display: none;">
+            <div class="image-modal-content">
+                <div class="image-modal-header">
+                    <h3 id="image-modal-title">Captured Image</h3>
+                    <button class="close-btn" onclick="hideImageModal()">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="image-modal-body">
+                    <img id="modal-image" src="" alt="Captured face">
+                </div>
+            </div>
+        </div>
+        <div id="image-modal-overlay" class="image-modal-overlay" style="display: none;" onclick="hideImageModal()"></div>
+    </div>
+
+    <script>
+        // Refresh attendance data
+        function refreshData() {
+            location.reload();
+        }
+
+        // Export to CSV
+        function exportToCSV() {
+            const table = document.getElementById('attendance-table');
+            const rows = Array.from(table.querySelectorAll('tr'));
+            
+            let csvContent = '';
+            
+            rows.forEach(row => {
+                const cols = Array.from(row.querySelectorAll('th, td'));
+                const rowData = cols.map(col => {
+                    // Clean up the text content
+                    let text = col.textContent.trim();
+                    // Remove icons and extra spaces
+                    text = text.replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]/gu, '');
+                    text = text.replace(/\s+/g, ' ').trim();
+                    // Wrap in quotes if contains comma
+                    if (text.includes(',')) {
+                        text = `"${text}"`;
+                    }
+                    return text;
+                });
+                csvContent += rowData.join(',') + '\n';
+            });
+            
+            // Create download link
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `attendance_report_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }
+
+        // Image modal functions
+        function showImageModal(imageSrc, studentName) {
+            console.log('showImageModal called with:', imageSrc, studentName);
+            
+            try {
+                const modalImage = document.getElementById('modal-image');
+                const modalTitle = document.getElementById('image-modal-title');
+                const modal = document.getElementById('image-modal');
+                const overlay = document.getElementById('image-modal-overlay');
+                
+                if (!modalImage || !modalTitle || !modal || !overlay) {
+                    console.error('Modal elements not found');
+                    return;
+                }
+                
+                modalImage.src = imageSrc;
+                modalTitle.textContent = `Captured Image - ${studentName}`;
+                modal.style.display = 'block';
+                overlay.style.display = 'block';
+                
+                // Ensure modal is on top
+                document.body.style.overflow = 'hidden';
+                
+                console.log('Modal should now be visible');
+                
+                // Add error handling for image loading
+                modalImage.onerror = function() {
+                    console.error('Failed to load image:', imageSrc);
+                    modalTitle.textContent = `Image Load Error - ${studentName}`;
+                };
+                
+                modalImage.onload = function() {
+                    console.log('Image loaded successfully');
+                };
+                
+            } catch (error) {
+                console.error('Error showing modal:', error);
+            }
+        }
+
+        function hideImageModal() {
+            console.log('hideImageModal called');
+            
+            try {
+                const modal = document.getElementById('image-modal');
+                const overlay = document.getElementById('image-modal-overlay');
+                
+                if (modal && overlay) {
+                    modal.style.display = 'none';
+                    overlay.style.display = 'none';
+                    document.body.style.overflow = 'auto';
+                    console.log('Modal hidden');
+                } else {
+                    console.error('Modal elements not found for hiding');
+                }
+            } catch (error) {
+                console.error('Error hiding modal:', error);
+            }
+        }
+
+
+        // Initialize modal functionality when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Page loaded, setting up modal...');
+            
+            const modal = document.getElementById('image-modal');
+            const overlay = document.getElementById('image-modal-overlay');
+            
+            if (modal && overlay) {
+                console.log('Modal elements found and ready');
+                
+                // Add event delegation for image clicks
+                document.addEventListener('click', function(event) {
+                    console.log('Click detected on:', event.target);
+                    
+                    const imageContainer = event.target.closest('.image-container');
+                    if (imageContainer) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        
+                        const imageSrc = imageContainer.getAttribute('data-image-src');
+                        const studentName = imageContainer.getAttribute('data-student-name');
+                        
+                        console.log('Image container clicked:', imageSrc, studentName);
+                        
+                        // First test with alert to see if click is working
+                        alert(`Clicked on image for ${studentName}`);
+                        
+                        if (imageSrc && studentName) {
+                            showImageModal(imageSrc, studentName);
+                        }
+                    }
+                });
+                
+                // Add keyboard event listener for ESC key
+                document.addEventListener('keydown', function(event) {
+                    if (event.key === 'Escape' && modal.style.display === 'block') {
+                        hideImageModal();
+                    }
+                });
+            } else {
+                console.error('Modal elements not found on page load');
+            }
+        });
+
+        // Auto-refresh every 60 seconds
+        setInterval(refreshData, 60000);
+
+        // Print styles
+        window.addEventListener('beforeprint', function() {
+            document.body.classList.add('printing');
+        });
+
+        window.addEventListener('afterprint', function() {
+            document.body.classList.remove('printing');
+        });
+    </script>
+</body>
+</html>
